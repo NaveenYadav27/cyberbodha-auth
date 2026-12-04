@@ -21,9 +21,15 @@ async function requireAdmin(
   env: AuthWorkerEnv,
   repo: AuthRepository,
 ): Promise<{ userId: string } | Response> {
-  const claims = await authenticateBearer(request, env);
+  // Strictly require an access token issued to the primary cyberbodha-website admin client
+  // with the granted `admin` scope — academy-scoped tokens (socacademy / ethicalacademy) cannot call admin APIs.
+  const claims = await authenticateBearer(request, env, "cyberbodha-website");
   if (!claims) {
-    return json({ error: "unauthorized", message: "Bearer token required." }, 401);
+    return json({ error: "unauthorized", message: "Valid cyberbodha-website Bearer token required." }, 401);
+  }
+  const grantedScopes = (claims.scope || "").split(/\s+/);
+  if (!grantedScopes.includes("admin")) {
+    return json({ error: "forbidden", message: "Token lacks required admin scope." }, 403);
   }
   const user = await repo.findUserById(claims.sub);
   if (!user || user.status !== "active") {

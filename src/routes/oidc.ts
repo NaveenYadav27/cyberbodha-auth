@@ -181,6 +181,17 @@ export async function handleJwks(env: AuthWorkerEnv): Promise<Response> {
   });
 }
 
+function filterAllowedScopes(requested: string, allowed: string): string {
+  const allowedSet = new Set(allowed.split(/\s+/).filter(Boolean));
+  const granted = requested
+    .split(/\s+/)
+    .filter((s) => s && allowedSet.has(s));
+  if (!granted.includes("openid") && allowedSet.has("openid")) {
+    granted.unshift("openid");
+  }
+  return Array.from(new Set(granted)).join(" ");
+}
+
 export async function handleAuthorizeGet(
   request: Request,
   env: AuthWorkerEnv,
@@ -190,7 +201,7 @@ export async function handleAuthorizeGet(
   const clientId = url.searchParams.get("client_id") ?? "";
   const redirectUri = url.searchParams.get("redirect_uri") ?? "";
   const responseType = url.searchParams.get("response_type") ?? "";
-  const scope = url.searchParams.get("scope") ?? "openid profile email entitlements";
+  const rawScope = url.searchParams.get("scope") ?? "openid profile email entitlements";
   const state = url.searchParams.get("state") ?? "";
   const nonce = url.searchParams.get("nonce") ?? "";
   const codeChallenge = url.searchParams.get("code_challenge") ?? "";
@@ -208,6 +219,7 @@ export async function handleAuthorizeGet(
   if (!client) {
     return jsonResponse({ error: "unauthorized_client", error_description: "Unknown client_id." }, 400);
   }
+  const scope = filterAllowedScopes(rawScope, client.allowed_scopes);
   const registeredPaths = (JSON.parse(client.redirect_uris_json) as string[]).map((u) => new URL(u).pathname);
   if (!isAllowedRedirectUri(redirectUri, client.redirect_uris_json, env, registeredPaths)) {
     return jsonResponse({ error: "invalid_redirect_uri", error_description: "redirect_uri is not registered for this client." }, 400);
@@ -279,7 +291,7 @@ export async function handleAuthorizePost(
 
   const clientId = str("client_id");
   const redirectUri = str("redirect_uri");
-  const scope = str("scope") || "openid profile email entitlements";
+  const rawScope = str("scope") || "openid profile email entitlements";
   const state = str("state");
   const nonce = str("nonce");
   const codeChallenge = str("code_challenge");
@@ -295,6 +307,7 @@ export async function handleAuthorizePost(
   if (!client) {
     return jsonResponse({ error: "unauthorized_client", error_description: "Unknown client_id." }, 400);
   }
+  const scope = filterAllowedScopes(rawScope, client.allowed_scopes);
   const registeredPaths = (JSON.parse(client.redirect_uris_json) as string[]).map((u) => new URL(u).pathname);
   if (!isAllowedRedirectUri(redirectUri, client.redirect_uris_json, env, registeredPaths)) {
     return jsonResponse({ error: "invalid_redirect_uri", error_description: "redirect_uri is not registered." }, 400);
@@ -641,16 +654,23 @@ export async function handleTokenPost(
   return jsonResponse({ error: "unsupported_grant_type", error_description: "Unsupported grant_type." }, 400);
 }
 
+export const REGISTERED_CLIENT_AUDIENCES = [
+  "cyberbodha-website",
+  "socacademy",
+  "ethicalacademy",
+] as const;
+
 export async function authenticateBearer(
   request: Request,
   env: AuthWorkerEnv,
+  expectedAudience: string | string[],
 ): Promise<AccessTokenClaims | null> {
   const auth = request.headers.get("authorization");
   if (!auth || !auth.startsWith("Bearer ")) return null;
   const token = auth.slice(7).trim();
   if (!token) return null;
   const issuer = resolveIssuer(request, env);
-  return verifyAccessToken(token, env, issuer);
+  return verifyAccessToken(token, env, issuer, expectedAudience);
 }
 
 export async function handleUserInfo(
@@ -658,7 +678,7 @@ export async function handleUserInfo(
   env: AuthWorkerEnv,
   repo: AuthRepository,
 ): Promise<Response> {
-  const claims = await authenticateBearer(request, env);
+  const claims = await authenticateBearer(request, env, [...REGISTERED_CLIENT_AUDIENCES]);
   if (!claims) {
     return jsonResponse({ error: "invalid_token", error_description: "Valid Bearer token required." }, 401);
   }

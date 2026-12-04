@@ -135,16 +135,26 @@ export async function verifyAccessToken(
   token: string,
   env: AuthWorkerEnv,
   expectedIssuer: string,
+  expectedAudience: string | string[],
 ): Promise<AccessTokenClaims | null> {
+  const allowedAudiences = (Array.isArray(expectedAudience) ? expectedAudience : [expectedAudience])
+    .map((a) => a.trim())
+    .filter(Boolean);
+  if (allowedAudiences.length === 0) return null;
+
   const segments = token.split(".");
   if (segments.length !== 3) return null;
   const [headerSeg, payloadSeg, sigSeg] = segments as [string, string, string];
 
-  let header: { alg?: string; kid?: string };
+  let header: { alg?: string; kid?: string; typ?: string };
   let payload: Partial<AccessTokenClaims>;
   try {
     const dec = new TextDecoder();
-    header = JSON.parse(dec.decode(base64UrlDecode(headerSeg))) as { alg?: string; kid?: string };
+    header = JSON.parse(dec.decode(base64UrlDecode(headerSeg))) as {
+      alg?: string;
+      kid?: string;
+      typ?: string;
+    };
     payload = JSON.parse(dec.decode(base64UrlDecode(payloadSeg))) as Partial<AccessTokenClaims>;
   } catch {
     return null;
@@ -174,6 +184,8 @@ export async function verifyAccessToken(
 
   const now = Math.floor(Date.now() / 1000);
   if (payload.iss !== expectedIssuer) return null;
+  if (typeof payload.aud !== "string" || !allowedAudiences.includes(payload.aud)) return null;
+  if (typeof payload.client_id !== "string" || payload.client_id !== payload.aud) return null;
   if (payload.token_use !== "access") return null;
   if (typeof payload.exp !== "number" || payload.exp <= now) return null;
   if (typeof payload.sub !== "string" || !payload.sub) return null;

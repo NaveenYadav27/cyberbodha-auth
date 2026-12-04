@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { handleAuthRequest } from "../app.js";
 import type { AuthWorkerEnv } from "../types.js";
+import { signJwt, verifyAccessToken } from "../crypto/jwt.js";
 import { base64UrlDecode, randomToken, sha256Base64Url } from "../crypto/password.js";
 import { createTestD1Database } from "./sqlite-d1-adapter.js";
 
@@ -548,5 +549,73 @@ describe("CyberBodha Auth & Entitlement Service", () => {
     );
     expect(logoutRes.status).toBe(302);
     expect(logoutRes.headers.get("location")).toBe("https://cyberbodha.com/");
+  });
+
+  it("enforces strict JWT audience, scope allowlist, and rejects cross-client token substitution", async () => {
+    // Admin signs into socacademy (even requesting admin scope)
+    const socAdmin = await performPkceLogin({
+      env,
+      clientId: "socacademy",
+      clientSecret: "soc-secret-456",
+      redirectUri: "https://socacademy.cyberbodha.com/api/auth/oidc/callback",
+      email: "admin@cyberbodha.com",
+      password: "AdminPassword!2026",
+    });
+
+    // socacademy access token is accepted ONLY for expectedAudience 'socacademy'
+    const validForSoc = await verifyAccessToken(
+      socAdmin.tokens.access_token,
+      env,
+      "https://auth.cyberbodha.com",
+      "socacademy",
+    );
+    expect(validForSoc).not.toBeNull();
+    // Scope allowlist stripped unauthorized 'admin' scope from socacademy client
+    expect(validForSoc?.scope.split(" ")).not.toContain("admin");
+
+    // Cross-academy substitution: socacademy token REJECTED for ethicalacademy and cyberbodha-website
+    expect(
+      await verifyAccessToken(socAdmin.tokens.access_token, env, "https://auth.cyberbodha.com", "ethicalacademy"),
+    ).toBeNull();
+    expect(
+      await verifyAccessToken(socAdmin.tokens.access_token, env, "https://auth.cyberbodha.com", "cyberbodha-website"),
+    ).toBeNull();
+
+    // ID token substituted as access token is REJECTED (token_use !== 'access')
+    expect(
+      await verifyAccessToken(socAdmin.tokens.id_token, env, "https://auth.cyberbodha.com", "socacademy"),
+    ).toBeNull();
+
+    // Wrong issuer or expired token is REJECTED
+    expect(
+      await verifyAccessToken(socAdmin.tokens.access_token, env, "https://evil.example", "socacademy"),
+    ).toBeNull();
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expiredToken = await signJwt(
+      {
+        iss: "https://auth.cyberbodha.com",
+        sub: "u-1",
+        aud: "socacademy",
+        client_id: "socacademy",
+        iat: nowSec - 1200,
+        exp: nowSec - 10,
+        token_use: "access",
+      },
+      env,
+      "at+jwt",
+    );
+    expect(
+      await verifyAccessToken(expiredToken, env, "https://auth.cyberbodha.com", "socacademy"),
+    ).toBeNull();
+
+    // Cross-client substitution on /api/v1/admin/*: socacademy token for an admin user is REJECTED (401)
+    const adminApiAttempt = await handleAuthRequest(
+      new Request("https://auth.cyberbodha.com/api/v1/admin/enrollments", {
+        headers: { authorization: `Bearer ${socAdmin.tokens.access_token}` },
+      }),
+      env,
+    );
+    expect(adminApiAttempt.status).toBe(401);
   });
 });
