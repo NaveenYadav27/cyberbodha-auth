@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "wrangler dev --port 8788",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run src/test",
+    "test:ecosystem": "node scripts/run-ecosystem-e2e.mjs",
     "test:watch": "vitest",
     "keygen": "node scripts/generate-signing-key.mjs",
     "deploy:preview": "wrangler deploy --env preview",

@@ -1,0 +1,70 @@
+name: Ecosystem 4-App Security Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      website_ref:
+        description: "Branch/ref for cyberbodha-website"
+        default: "feat/ecosystem-identity-navigation"
+      socacademy_ref:
+        description: "Branch/ref for socacademy"
+        default: "feat/cyberbodha-ecosystem-oidc-entitlements"
+      ethical_ref:
+        description: "Branch/ref for cyberbodha-cehv13-AI"
+        default: "feat/cyberbodha-ecosystem-oidc-entitlements"
+
+jobs:
+  cross-app-security-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout cyberbodha-auth
+        uses: actions/checkout@v4
+        with:
+          path: cyberbodha-auth
+
+      - name: Checkout cyberbodha-website
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/cyberbodha-website
+          ref: ${{ inputs.website_ref || 'feat/ecosystem-identity-navigation' }}
+          path: cyberbodha-website
+
+      - name: Checkout socacademy
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/socacademy
+          ref: ${{ inputs.socacademy_ref || 'feat/cyberbodha-ecosystem-oidc-entitlements' }}
+          path: socacademy
+
+      - name: Checkout cyberbodha-cehv13-AI
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/cyberbodha-cehv13-AI
+          ref: ${{ inputs.ethical_ref || 'feat/cyberbodha-ecosystem-oidc-entitlements' }}
+          path: cyberbodha-cehv13-AI
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (4 independent repos)
+        run: |
+          npm --prefix cyberbodha-auth ci
+          npm --prefix cyberbodha-website install --no-package-lock
+          npm --prefix socacademy/server ci
+          npm --prefix cyberbodha-cehv13-AI ci
+
+      - name: Run per-repository security & unit test suites
+        run: |
+          npm --prefix cyberbodha-auth run typecheck && npm --prefix cyberbodha-auth test
+          npm --prefix cyberbodha-website test
+          npm --prefix socacademy/server test
+          npm --prefix cyberbodha-cehv13-AI test
+
+      - name: Run 4-application cross-app E2E security suite
+        env:
+          CYBERBODHA_AUTH_DIR: ${{ github.workspace }}/cyberbodha-auth
+          CYBERBODHA_WEBSITE_DIR: ${{ github.workspace }}/cyberbodha-website
+          SOCACADEMY_DIR: ${{ github.workspace }}/socacademy
+          ETHICAL_ACADEMY_DIR: ${{ github.workspace }}/cyberbodha-cehv13-AI
+        run: npm --prefix cyberbodha-auth run test:ecosystem
