@@ -16,6 +16,7 @@ import {
   handleVerifyEntitlement,
 } from "./routes/entitlements.js";
 import { handleAdminRoutes, handleBootstrapAdmin } from "./routes/admin.js";
+import { checkRateLimit } from "./middleware/rate-limit.js";
 
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -31,11 +32,51 @@ function withSecurityHeaders(response: Response): Response {
   });
 }
 
+function getClientIp(request: Request): string {
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
+}
+
 export async function handleAuthRequest(request: Request, env: AuthWorkerEnv): Promise<Response> {
   try {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     const repo = new AuthRepository(env.AUTH_DB);
+
+    // Rate-limit sensitive authentication and bootstrap endpoints
+    const isRateLimited =
+      method === "POST" &&
+      (url.pathname === "/oauth/authorize" ||
+        url.pathname === "/oauth/token" ||
+        url.pathname === "/api/v1/bootstrap");
+    if (isRateLimited) {
+      const maxPerMin = Number(env.RATE_LIMIT_MAX_PER_MIN ?? "60") || 60;
+      const rl = checkRateLimit({
+        key: `${url.pathname}:${getClientIp(request)}`,
+        maxRequests: maxPerMin,
+        windowMs: 60_000,
+      });
+      if (!rl.allowed) {
+        return withSecurityHeaders(
+          new Response(
+            JSON.stringify({
+              error: "rate_limited",
+              message: "Too many authentication requests. Please retry shortly.",
+            }),
+            {
+              status: 429,
+              headers: {
+                "content-type": "application/json; charset=utf-8",
+                "retry-after": String(rl.retryAfterSeconds),
+              },
+            },
+          ),
+        );
+      }
+    }
 
     if (url.pathname === "/health" && method === "GET") {
       return withSecurityHeaders(

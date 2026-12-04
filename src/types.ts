@@ -38,6 +38,7 @@ export interface AuthWorkerEnv {
   REFRESH_TOKEN_TTL_SECONDS?: string;
   SSO_SESSION_TTL_SECONDS?: string;
   ALLOW_SELF_REGISTRATION?: string;
+  RATE_LIMIT_MAX_PER_MIN?: string;
 }
 
 export interface UserRecord {

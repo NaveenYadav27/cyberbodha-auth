@@ -13,8 +13,10 @@ export function createTestD1Database(): D1DatabaseLike {
 
   const m1 = readFileSync(resolve(process.cwd(), "migrations/0001_initial_auth_schema.sql"), "utf8");
   const m2 = readFileSync(resolve(process.cwd(), "migrations/0002_seed_courses_and_clients.sql"), "utf8");
+  const m3 = readFileSync(resolve(process.cwd(), "migrations/0003_soc_tier_courses.sql"), "utf8");
   db.exec(m1);
   db.exec(m2);
+  db.exec(m3);
 
   return {
     prepare(query: string): D1PreparedStatementLike {

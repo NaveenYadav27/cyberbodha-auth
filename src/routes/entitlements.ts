@@ -112,6 +112,7 @@ export async function handleVerifyEntitlement(
   let body: {
     subject?: string;
     course_slug?: string;
+    course_slugs?: string[];
     academy?: AcademyId;
     allow_admin_bypass?: boolean;
     allow_instructor_bypass?: boolean;
@@ -126,8 +127,9 @@ export async function handleVerifyEntitlement(
   if (!subject) {
     return json({ error: "invalid_request", message: "subject (user id) is required." }, 400);
   }
-  if (!body.course_slug && !body.academy) {
-    return json({ error: "invalid_request", message: "Provide course_slug or academy." }, 400);
+  const hasSlugList = Array.isArray(body.course_slugs) && body.course_slugs.length > 0;
+  if (!body.course_slug && !hasSlugList && !body.academy) {
+    return json({ error: "invalid_request", message: "Provide course_slug, course_slugs, or academy." }, 400);
   }
 
   const user = await repo.findUserById(subject);
@@ -136,6 +138,7 @@ export async function handleVerifyEntitlement(
       authorized: false,
       reason: "user_not_found",
       subject,
+      active_courses: [],
       verified_by: serviceName,
       checked_at: new Date().toISOString(),
     });
@@ -145,6 +148,7 @@ export async function handleVerifyEntitlement(
       authorized: false,
       reason: "user_suspended",
       subject: user.id,
+      active_courses: [],
       entitlement_version: user.entitlement_version,
       verified_by: serviceName,
       checked_at: new Date().toISOString(),
@@ -154,6 +158,8 @@ export async function handleVerifyEntitlement(
   const roles = await repo.getUserRoles(user.id);
   const nowMs = Date.now();
   const checkedAt = new Date(nowMs).toISOString();
+  const allEnrollments = await repo.listUserEnrollments(user.id, nowMs);
+  const allActiveCourses = allEnrollments.filter((e) => e.authorized).map((e) => e.course_slug);
 
   if (body.allow_admin_bypass !== false && roles.includes("admin")) {
     return json({
@@ -162,6 +168,7 @@ export async function handleVerifyEntitlement(
       bypass_role: "admin",
       subject: user.id,
       roles,
+      active_courses: allActiveCourses,
       entitlement_version: user.entitlement_version,
       verified_by: serviceName,
       checked_at: checkedAt,
@@ -175,6 +182,7 @@ export async function handleVerifyEntitlement(
       bypass_role: "instructor",
       subject: user.id,
       roles,
+      active_courses: allActiveCourses,
       entitlement_version: user.entitlement_version,
       verified_by: serviceName,
       checked_at: checkedAt,
@@ -190,6 +198,7 @@ export async function handleVerifyEntitlement(
       subject: user.id,
       course_slug: body.course_slug.trim(),
       roles,
+      active_courses: allActiveCourses,
       entitlement_version: user.entitlement_version,
       expires_at: enrollment?.expires_at ?? null,
       revoked_at: enrollment?.revoked_at ?? null,
@@ -199,9 +208,55 @@ export async function handleVerifyEntitlement(
     });
   }
 
+  if (hasSlugList) {
+    const requested = body.course_slugs!.map((s) => s.trim()).filter(Boolean);
+    const matching = allEnrollments.filter((e) => requested.includes(e.course_slug));
+    const matchedActive = matching.filter((e) => e.authorized);
+
+    if (matchedActive.length > 0) {
+      return json({
+        authorized: true,
+        reason: "active",
+        subject: user.id,
+        matched_courses: matchedActive.map((e) => e.course_slug),
+        active_courses: allActiveCourses,
+        roles,
+        entitlement_version: user.entitlement_version,
+        expires_at: matchedActive[0]?.expires_at ?? null,
+        verified_by: serviceName,
+        checked_at: checkedAt,
+      });
+    }
+
+    const revokedMatch = matching.find((e) => e.effective_status === "revoked");
+    const expiredMatch = matching.find((e) => e.effective_status === "expired");
+    const notStartedMatch = matching.find((e) => e.effective_status === "not_started");
+    const reason = revokedMatch
+      ? "revoked"
+      : expiredMatch
+        ? "expired"
+        : notStartedMatch
+          ? "not_started"
+          : "not_enrolled";
+
+    return json({
+      authorized: false,
+      reason,
+      subject: user.id,
+      matched_courses: [],
+      active_courses: allActiveCourses,
+      roles,
+      entitlement_version: user.entitlement_version,
+      expires_at: expiredMatch?.expires_at ?? null,
+      revoked_at: revokedMatch?.revoked_at ?? null,
+      revoked_reason: revokedMatch?.revoked_reason ?? null,
+      verified_by: serviceName,
+      checked_at: checkedAt,
+    });
+  }
+
   // Academy-level check: authorized if user holds at least one active course enrollment in this academy
-  const enrollments = await repo.listUserEnrollments(user.id, nowMs);
-  const academyEnrollments = enrollments.filter((e) => e.course_academy === body.academy);
+  const academyEnrollments = allEnrollments.filter((e) => e.course_academy === body.academy);
   const activeCourses = academyEnrollments.filter((e) => e.authorized).map((e) => e.course_slug);
 
   if (activeCourses.length > 0) {
