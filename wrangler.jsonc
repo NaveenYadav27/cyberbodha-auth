@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cyberbodha-auth",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ISSUER_URL": "https://auth.cyberbodha.com",
+    "ACCESS_TOKEN_TTL_SECONDS": "600",
+    "REFRESH_TOKEN_TTL_SECONDS": "1209600",
+    "SSO_SESSION_TTL_SECONDS": "43200",
+    "ALLOW_SELF_REGISTRATION": "false"
+  },
+  // Production D1 database & custom domain (auth.cyberbodha.com) are intentionally
+  // left unbound until explicit production deployment approval.
+  // See DEPLOYMENT.md for preview and production provisioning steps.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "cyberbodha-auth-db-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "preview": {
+      "name": "cyberbodha-auth-preview",
+      "vars": {
+        "ISSUER_URL": "https://cyberbodha-auth-preview.workers.dev",
+        "ACCESS_TOKEN_TTL_SECONDS": "600",
+        "REFRESH_TOKEN_TTL_SECONDS": "604800",
+        "SSO_SESSION_TTL_SECONDS": "28800",
+        "ALLOW_SELF_REGISTRATION": "false"
+      },
+      "d1_databases": [
+        {
+          "binding": "AUTH_DB",
+          "database_name": "cyberbodha-auth-db-preview",
+          "database_id": "REPLACE_WITH_PREVIEW_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}
