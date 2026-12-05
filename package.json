@@ -1,0 +1,25 @@
+{
+  "name": "cyberbodha-auth",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CyberBodha shared OIDC (Authorization Code + PKCE) identity and course entitlement service for auth.cyberbodha.com",
+  "scripts": {
+    "dev": "wrangler dev --port 8788",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src/test",
+    "test:ecosystem": "node scripts/run-ecosystem-e2e.mjs",
+    "test:watch": "vitest",
+    "keygen": "node scripts/generate-signing-key.mjs",
+    "deploy:preview": "wrangler deploy --env preview",
+    "db:migrate:local": "wrangler d1 migrations apply AUTH_DB --local",
+    "db:migrate:preview": "wrangler d1 migrations apply AUTH_DB --env preview --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "@types/node": "^22.16.5",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.14.0"
+  }
+}

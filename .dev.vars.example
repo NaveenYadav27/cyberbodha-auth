@@ -1,0 +1,10 @@
+# Copy to .dev.vars for local wrangler dev (never commit .dev.vars)
+ISSUER_URL=http://127.0.0.1:8788
+# Generate with: npm run keygen
+OIDC_SIGNING_PRIVATE_JWK={"kty":"EC","crv":"P-256","kid":"cb-es256-dev","x":"...","y":"...","d":"..."}
+# Comma-separated server-to-server keys: serviceName:secretValue
+SERVICE_API_KEYS=cyberbodha-website:dev-web-service-key,socacademy:dev-soc-service-key,ethicalacademy:dev-ethical-service-key
+# Optional bootstrap admin (used only when calling POST /api/v1/bootstrap if 0 admins exist)
+BOOTSTRAP_ADMIN_SECRET=dev-bootstrap-secret
+# Optional comma-separated allowed preview origins for redirect_uri matching
+ALLOWED_PREVIEW_REDIRECT_ORIGINS=http://localhost:3000,http://localhost:5173,http://127.0.0.1:4173
