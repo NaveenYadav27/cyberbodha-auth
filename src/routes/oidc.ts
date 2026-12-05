@@ -660,6 +660,23 @@ export const REGISTERED_CLIENT_AUDIENCES = [
   "ethicalacademy",
 ] as const;
 
+export function resolveAdminClientId(env: AuthWorkerEnv): string {
+  const configured = env.ADMIN_CLIENT_ID?.trim();
+  return configured && configured.length > 0 ? configured : "cyberbodha-website";
+}
+
+export function resolveRegisteredClientAudiences(env: AuthWorkerEnv): string[] {
+  const configured = env.ALLOWED_CLIENT_AUDIENCES?.trim();
+  if (configured) {
+    const parsed = configured
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parsed.length > 0) return parsed;
+  }
+  return [...REGISTERED_CLIENT_AUDIENCES];
+}
+
 export async function authenticateBearer(
   request: Request,
   env: AuthWorkerEnv,
@@ -678,7 +695,7 @@ export async function handleUserInfo(
   env: AuthWorkerEnv,
   repo: AuthRepository,
 ): Promise<Response> {
-  const claims = await authenticateBearer(request, env, [...REGISTERED_CLIENT_AUDIENCES]);
+  const claims = await authenticateBearer(request, env, resolveRegisteredClientAudiences(env));
   if (!claims) {
     return jsonResponse({ error: "invalid_token", error_description: "Valid Bearer token required." }, 401);
   }

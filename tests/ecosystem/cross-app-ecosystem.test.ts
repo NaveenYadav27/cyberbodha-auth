@@ -764,5 +764,87 @@ describe('CyberBodha Full 4-App Cross-Application Ecosystem Security & Integrati
     );
     assert.equal(cehAfterRevoke.status, 403);
     assert.equal(((await cehAfterRevoke.json()) as { reason: string }).reason, 'revoked');
+
+    // 9. Logout across all 3 applications clears host-only cookies and revokes auth.cyberbodha.com SSO session
+    const webLogout = (await handleEcosystemAuthRequest(
+      new Request('https://cyberbodha.com/auth/logout', { headers: { cookie: socStuWeb.webCookie } }),
+      webEnv,
+      authFetchBridge
+    ))!;
+    assert.equal(webLogout.status, 302);
+    assert.ok(webLogout.headers.get('location')!.startsWith('https://auth.cyberbodha.com/oauth/logout'));
+    assert.ok((webLogout.headers.getSetCookie?.() ?? []).some((c) => c.includes('__Host-cb_web_session=') && c.includes('Max-Age=0')));
+
+    const socLogout = await fetch(`${socBaseUrl}/api/auth/oidc/logout`, {
+      redirect: 'manual',
+      headers: { cookie: socStuSoc.socCookie },
+    });
+    assert.equal(socLogout.status, 302);
+    assert.ok((socLogout.headers.getSetCookie?.() ?? []).some((c) => c.includes('cb_soc_session=') && c.includes('Max-Age=0')));
+
+    // Follow central /oauth/logout -> invalidates SSO session in D1 and clears __Host-cb_auth_sso
+    const authLogout = await handleAuthRequest(
+      new Request(webLogout.headers.get('location')!, { headers: { cookie: socStuWeb.ssoCookie } }),
+      authEnv
+    );
+    assert.equal(authLogout.status, 302);
+    assert.ok((authLogout.headers.getSetCookie?.() ?? []).some((c) => c.includes('__Host-cb_auth_sso=') && c.includes('Max-Age=0')));
+
+    // Re-presenting logged-out SSO cookie to /oauth/authorize no longer auto-approves (renders 200 login form)
+    const reAuthLogin = (await handleEcosystemAuthRequest(
+      new Request('https://cyberbodha.com/auth/login?returnTo=%2Fstudent'),
+      webEnv,
+      authFetchBridge
+    ))!;
+    const reAuthGet = await handleAuthRequest(
+      new Request(reAuthLogin.headers.get('location')!, { headers: { cookie: socStuWeb.ssoCookie } }),
+      authEnv
+    );
+    assert.equal(reAuthGet.status, 200);
+
+    // 10. Standalone classroom runtime policy: file:// classroom build enters standalone_offline cleanly without contacting Edge
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    try {
+      (globalThis as Record<string, unknown>).window = {
+        location: { protocol: 'file:' },
+        __CYBERBODHA_STANDALONE__: true,
+      };
+      const standaloneProbe = await ethicalClientLib.probeEthicalSession(async () => {
+        throw new Error('Standalone must not require network');
+      });
+      assert.equal(standaloneProbe.mode, 'standalone_offline');
+      assert.equal(standaloneProbe.authorized, true);
+      assert.equal(standaloneProbe.reason, 'standalone_classroom_build');
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = prevWindow;
+      }
+    }
+
+    // 11. Preview vs production explicit audience & issuer isolation:
+    // Production token (aud=cyberbodha-website, iss=https://auth.cyberbodha.com) REJECTED by preview auth config!
+    const previewIsolatedAuthEnv = {
+      ...authEnv,
+      ISSUER_URL: 'https://cyberbodha-auth-preview.workers.dev',
+      ADMIN_CLIENT_ID: 'cyberbodha-website-preview',
+      ALLOWED_CLIENT_AUDIENCES: 'cyberbodha-website-preview,socacademy-preview,ethicalacademy-preview',
+    };
+    const prodToPreviewAdmin = await handleAuthRequest(
+      new Request('https://cyberbodha-auth-preview.workers.dev/api/v1/admin/users', {
+        headers: { authorization: `Bearer ${sealedAdminEth.access_token}` },
+      }),
+      previewIsolatedAuthEnv
+    );
+    assert.equal(prodToPreviewAdmin.status, 401);
+
+    const prodToPreviewEntitlements = await handleAuthRequest(
+      new Request('https://cyberbodha-auth-preview.workers.dev/api/v1/me/entitlements', {
+        headers: { authorization: `Bearer ${sealedCehSess.access_token}` },
+      }),
+      previewIsolatedAuthEnv
+    );
+    assert.equal(prodToPreviewEntitlements.status, 401);
   });
 });

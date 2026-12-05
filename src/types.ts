@@ -34,6 +34,10 @@ export interface AuthWorkerEnv {
   BOOTSTRAP_ADMIN_SECRET?: string;
   /** Comma-separated allowed preview origins (e.g. https://pr-12.cyberbodha-soc-academy.pages.dev) */
   ALLOWED_PREVIEW_REDIRECT_ORIGINS?: string;
+  /** Expected client_id / audience for /api/v1/admin/* (default: cyberbodha-website; preview: cyberbodha-website-preview) */
+  ADMIN_CLIENT_ID?: string;
+  /** Comma-separated allowed client audiences for /oauth/userinfo & /api/v1/me/entitlements */
+  ALLOWED_CLIENT_AUDIENCES?: string;
   ACCESS_TOKEN_TTL_SECONDS?: string;
   REFRESH_TOKEN_TTL_SECONDS?: string;
   SSO_SESSION_TTL_SECONDS?: string;

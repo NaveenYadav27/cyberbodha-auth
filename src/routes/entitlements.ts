@@ -1,7 +1,7 @@
 import type { AcademyId, AuthWorkerEnv } from "../types.js";
 import { timingSafeEqualString } from "../crypto/password.js";
 import { AuthRepository, evaluateEnrollmentStatus } from "../db/repository.js";
-import { authenticateBearer, REGISTERED_CLIENT_AUDIENCES } from "./oidc.js";
+import { authenticateBearer, resolveRegisteredClientAudiences } from "./oidc.js";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -60,7 +60,7 @@ export async function handleMyEntitlements(
   env: AuthWorkerEnv,
   repo: AuthRepository,
 ): Promise<Response> {
-  const claims = await authenticateBearer(request, env, [...REGISTERED_CLIENT_AUDIENCES]);
+  const claims = await authenticateBearer(request, env, resolveRegisteredClientAudiences(env));
   if (!claims) {
     return json({ error: "unauthorized", message: "Valid access token required." }, 401);
   }

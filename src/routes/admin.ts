@@ -1,7 +1,7 @@
 import type { AuthWorkerEnv, UserRole, UserStatus } from "../types.js";
 import { hashPassword, timingSafeEqualString } from "../crypto/password.js";
 import { AuthRepository } from "../db/repository.js";
-import { authenticateBearer } from "./oidc.js";
+import { authenticateBearer, resolveAdminClientId } from "./oidc.js";
 
 const VALID_ROLES = new Set<UserRole>(["student", "instructor", "admin"]);
 const VALID_STATUSES = new Set<UserStatus>(["active", "suspended", "disabled"]);
@@ -21,11 +21,13 @@ async function requireAdmin(
   env: AuthWorkerEnv,
   repo: AuthRepository,
 ): Promise<{ userId: string } | Response> {
-  // Strictly require an access token issued to the primary cyberbodha-website admin client
-  // with the granted `admin` scope — academy-scoped tokens (socacademy / ethicalacademy) cannot call admin APIs.
-  const claims = await authenticateBearer(request, env, "cyberbodha-website");
+  // Strictly require an access token issued to the environment's admin client
+  // (`cyberbodha-website` in production, `cyberbodha-website-preview` in preview)
+  // with the granted `admin` scope — academy-scoped tokens cannot call admin APIs.
+  const expectedAdminClient = resolveAdminClientId(env);
+  const claims = await authenticateBearer(request, env, expectedAdminClient);
   if (!claims) {
-    return json({ error: "unauthorized", message: "Valid cyberbodha-website Bearer token required." }, 401);
+    return json({ error: "unauthorized", message: `Valid ${expectedAdminClient} Bearer token required.` }, 401);
   }
   const grantedScopes = (claims.scope || "").split(/\s+/);
   if (!grantedScopes.includes("admin")) {

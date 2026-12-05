@@ -27,6 +27,8 @@
       "name": "cyberbodha-auth-preview",
       "vars": {
         "ISSUER_URL": "https://cyberbodha-auth-preview.workers.dev",
+        "ADMIN_CLIENT_ID": "cyberbodha-website-preview",
+        "ALLOWED_CLIENT_AUDIENCES": "cyberbodha-website-preview,socacademy-preview,ethicalacademy-preview",
         "ACCESS_TOKEN_TTL_SECONDS": "600",
         "REFRESH_TOKEN_TTL_SECONDS": "604800",
         "SSO_SESSION_TTL_SECONDS": "28800",

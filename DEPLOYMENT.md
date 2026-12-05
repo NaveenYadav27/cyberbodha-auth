@@ -10,12 +10,14 @@
    ```
    Copy the returned `database_id` into `wrangler.jsonc` under `env.preview.d1_databases[0].database_id`.
 
-2. **Apply D1 Migrations (Preview):**
+2. **Apply D1 Migrations & Preview-Only OAuth Clients (Preview D1 ONLY):**
    ```bash
    npm run db:migrate:preview
+   npx wrangler d1 execute cyberbodha-auth-db-preview --remote --file=scripts/seed-preview-clients.sql
    ```
+   > Preview uses explicit `*-preview` client IDs (`cyberbodha-website-preview`, `socacademy-preview`, `ethicalacademy-preview`) and `ISSUER_URL=https://cyberbodha-auth-preview.<account>.workers.dev`, guaranteeing strict issuer and audience isolation from production.
 
-3. **Generate and Set Preview Secrets (Never Commit to Git):**
+3. **Generate and Set Preview Secrets (Never Commit to Git, Never Reuse Production Keys):**
    ```bash
    npm run keygen
    npx wrangler secret put OIDC_SIGNING_PRIVATE_JWK --env preview
@@ -23,17 +25,18 @@
    npx wrangler secret put SERVICE_API_KEYS --env preview
    npx wrangler secret put BOOTSTRAP_ADMIN_SECRET --env preview
    ```
-   Example `OIDC_CLIENT_SECRETS_JSON`:
+   Set `ALLOWED_PREVIEW_REDIRECT_ORIGINS` (comma-separated preview origins of `cyberbodha-website`, `socacademy`, and `cyberbodha-cehv13-AI`) in `wrangler.jsonc` under `env.preview.vars` or Cloudflare Dashboard.
+   Example `OIDC_CLIENT_SECRETS_JSON` (preview):
    ```json
    {
-     "cyberbodha-website": "<strong-random-secret-1>",
-     "socacademy": "<strong-random-secret-2>",
-     "ethicalacademy": "<strong-random-secret-3>"
+     "cyberbodha-website-preview": "<strong-preview-secret-1>",
+     "socacademy-preview": "<strong-preview-secret-2>",
+     "ethicalacademy-preview": "<strong-preview-secret-3>"
    }
    ```
-   Example `SERVICE_API_KEYS`:
+   Example `SERVICE_API_KEYS` (preview):
    ```text
-   cyberbodha-website:<key-1>,socacademy:<key-2>,ethicalacademy:<key-3>
+   cyberbodha-website-preview:<key-1>,socacademy-preview:<key-2>,ethicalacademy-preview:<key-3>
    ```
 
 4. **Deploy Preview Worker:**
